@@ -1,0 +1,7 @@
+services:
+  base: 
+    image: ros:humble
+    container_name: Lunar
+    command: ["tail", "-f", "/dev/null"] #for testing - start up the container and keep it running
+    volumes: 
+      - ./:/home/power_model

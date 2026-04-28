@@ -1,0 +1,61 @@
+image: atlassian/default-image:4
+
+options:
+  docker: true
+  size: 2x
+
+pipelines:
+  default:
+    - step:
+        name: Build and Test ROS2 Package
+        services:
+          - docker
+        caches:
+          - docker
+        script:
+          - docker build -t ros2-power-model .
+          
+          - |
+            docker run --name test-container -d \
+              --memory=6g \
+              --memory-swap=7g \
+              -v $BITBUCKET_CLONE_DIR/src:/home/power_model/src \
+              ros2-power-model \
+              tail -f /dev/null
+            
+          - |
+            docker exec test-container bash -c "
+              source /opt/ros/humble/setup.bash &&
+              cd /home/power_model &&
+              rosdep update &&
+              rosdep install --from-paths src --ignore-src -r -y &&
+            
+              colcon build \
+                --packages-select-regex '.*' \
+                --parallel-workers 1 \
+                --executor sequential \
+                --event-handlers console_direct+ \
+                --cmake-args \
+                  -DCMAKE_BUILD_TYPE=Release \
+                  -DCMAKE_BUILD_PARALLEL_LEVEL=1 \
+                  -DCMAKE_CXX_FLAGS=-O1 &&
+            
+              source install/setup.bash &&
+              colcon test \
+                --packages-select-regex '.*' \
+                --parallel-workers 1 \
+                --executor sequential \
+                --event-handlers console_direct+ &&
+            
+              colcon test-result --verbose
+            "
+            
+        after-script:
+          - docker stop test-container || true
+          - docker rm test-container || true
+          - docker system prune -af || true
+
+definitions:
+  services:
+    docker:
+      memory: 7168
